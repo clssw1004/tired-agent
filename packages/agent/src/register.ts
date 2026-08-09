@@ -21,6 +21,7 @@ import { networkInterfaces, arch, release } from 'node:os';
 import { createSocket } from 'node:dgram';
 import type { ServerConfig } from './config.js';
 import { API_PREFIX } from '@tired-agent/protocol';
+import { log } from './util/log.js';
 
 // ─── Types ──────────────────────────────────────────────────────
 
@@ -151,12 +152,17 @@ export async function getOrRegisterCredentials(cfg: ServerConfig): Promise<Agent
       token: creds.token,
       managerUrl: payload.managerUrl,
     });
+    log.info({ agentId: creds.id, managerUrl: payload.managerUrl }, 'registration: registered with manager');
     return { agentKey, id: creds.id, token: creds.token, managerUrl: payload.managerUrl };
   }
 
   // 3. No register string — use saved credentials if available.
-  if (saved) return saved;
+  if (saved) {
+    log.debug({ managerUrl: saved.managerUrl }, 'registration: using saved credentials');
+    return saved;
+  }
 
+  log.debug('registration: no saved credentials — will use configured token');
   return null;
 }
 

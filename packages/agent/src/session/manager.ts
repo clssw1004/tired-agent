@@ -168,6 +168,7 @@ export class SessionManager {
     if (!s.pty) throw new Error(`Session ${id} has no active PTY`);
     s.pty.resize(cols, rows);
     this.storage.update({ id, cols, rows });
+    log.info({ sessionId: id, cols, rows }, 'session resized');
   }
 
   /** Open a subscription for SSE delivery. Returns an unsubscribe function. */
@@ -192,6 +193,7 @@ export class SessionManager {
    */
   forget(id: string): void {
     live.delete(id);
+    log.debug({ sessionId: id }, 'session forgotten');
   }
 
   /** Returns SessionRecord[] — claudeSessionId is serialized as-is by Fastify. */
@@ -571,6 +573,7 @@ export class SessionManager {
         removed++;
       }
     }
+    if (removed > 0) log.info({ removed }, 'pruned stale sessions');
     return removed;
   }
 

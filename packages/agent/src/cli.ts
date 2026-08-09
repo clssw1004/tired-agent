@@ -79,6 +79,9 @@ async function run() {
     .option('-n, --name <name>', 'Agent name for Manager registration (env: CLSSW_AGENT_NAME, default: hostname)', process.env['CLSSW_AGENT_NAME'] ?? '')
     .option('--register <string>', 'Base64-encoded Manager registration string (env: CLSSW_REGISTER)', process.env['CLSSW_REGISTER'] ?? '')
     .option('--log-level <level>', `Log level (env: CLSSW_LOG_LEVEL, default info)`, process.env['CLSSW_LOG_LEVEL'] ?? 'info')
+    .option('--log-dir <path>', `Log directory (env: CLSSW_LOG_DIR, default {dataDir}/logs)`, process.env['CLSSW_LOG_DIR'] ?? '')
+    .option('--log-keep-days <n>', 'Retention days for log files (env: CLSSW_LOG_KEEP_DAYS, default 30)', process.env['CLSSW_LOG_KEEP_DAYS'] ?? '')
+    .option('--log-console', 'Also print logs to the console (env: CLSSW_LOG_CONSOLE=1)', process.env['CLSSW_LOG_CONSOLE'] === '1')
     .option('--sse-format <format>', 'SSE data format: base64 | hex', process.env['CLSSW_SSE_FORMAT'] ?? 'base64')
     .option('--sse-debug', 'Enable SSE hex dump logging', process.env['CLSSW_DEBUG_SSE'] === '1')
     .option('-D, --daemon', 'Run in background (detach from terminal)')
@@ -179,8 +182,10 @@ async function run() {
         host,
         token: opts.token ?? process.env['CLSSW_TOKEN'] ?? '',
         dataDir: opts.dataDir,
-        logDir: join(opts.dataDir, 'logs'),
+        logDir: opts.logDir || join(opts.dataDir, 'logs'),
         logLevel: opts.logLevel,
+        logKeepDays: Number(opts.logKeepDays) > 0 ? Number(opts.logKeepDays) : 30,
+        logConsole: opts.logConsole || (process.env['CLSSW_LOG_CONSOLE'] === undefined && process.stderr.isTTY === true),
         sseFormat: opts.sseFormat === 'hex' ? 'hex' : 'base64',
         sseDebugLog: !!opts.sseDebug,
         name: opts.name || hostname(),

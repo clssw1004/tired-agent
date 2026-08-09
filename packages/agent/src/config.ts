@@ -23,6 +23,10 @@ export interface ServerConfig {
   logDir: string;
   /** Log level. Default info. */
   logLevel: string;
+  /** Retention in days for log files (default 30). */
+  logKeepDays: number;
+  /** When true, also pretty-prints logs to stderr (default off — file only). */
+  logConsole: boolean;
   /** Encoding used in the SSE `data:` payloads for output chunks. */
   sseFormat: 'base64' | 'hex';
   /** When true, logs a hex+ASCII dump of every input/output byte stream. */
@@ -72,6 +76,15 @@ function parseArgs(argv: string[]): Partial<ServerConfig> {
       case '--register':
         if (next) { out.registerString = next; i++; }
         break;
+      case '--log-dir':
+        if (next) { out.logDir = resolve(next); i++; }
+        break;
+      case '--log-keep-days':
+        if (next) { out.logKeepDays = parseInt10(next, 30); i++; }
+        break;
+      case '--log-console':
+        out.logConsole = true;
+        break;
     }
   }
   return out;
@@ -93,8 +106,10 @@ export function loadConfig(argv: string[]): ServerConfig {
     host: cli.host ?? env.HOST ?? defaultHost,
     token: cli.token ?? env.CLSSW_TOKEN ?? '',
     dataDir,
-    logDir: resolve(env.CLSSW_LOG_DIR ?? join(dataDir, 'logs')),
+    logDir: cli.logDir ? resolve(cli.logDir) : resolve(env.CLSSW_LOG_DIR ?? join(dataDir, 'logs')),
     logLevel: env.CLSSW_LOG_LEVEL ?? 'info',
+    logKeepDays: cli.logKeepDays ?? parseInt10(env.CLSSW_LOG_KEEP_DAYS, 30),
+    logConsole: cli.logConsole ?? (env.CLSSW_LOG_CONSOLE !== undefined ? env.CLSSW_LOG_CONSOLE === '1' : process.stderr.isTTY === true),
     sseFormat: env['CLSSW_SSE_FORMAT'] === 'hex' ? 'hex' : 'base64',
     sseDebugLog: env['CLSSW_DEBUG_SSE'] === '1',
     name: cli.name || env.CLSSW_AGENT_NAME || hostname(),

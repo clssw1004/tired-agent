@@ -8,7 +8,8 @@
  *
  * Or via env vars (loaded automatically from the package root):
  *   CLSSW_MANAGER_PORT, CLSSW_MANAGER_HOST, CLSSW_MANAGER_TOKEN,
- *   CLSSW_MANAGER_DATA, CLSSW_MANAGER_WEB_DIST, CORS_ORIGIN.
+ *   CLSSW_MANAGER_DATA, CLSSW_MANAGER_WEB_DIST, CORS_ORIGIN,
+ *   CLSSW_MANAGER_LOG_LEVEL, CLSSW_MANAGER_LOG_DIR, CLSSW_MANAGER_LOG_KEEP_DAYS.
  */
 
 import { config as loadDotenv } from 'dotenv';
@@ -27,9 +28,18 @@ import { createStorage } from './storage.js';
 import { HealthPoller } from './health-poller.js';
 import { createApp } from './app.js';
 import { registerShutdown } from './shutdown.js';
-import { log } from './util/log.js';
+import { log, initLogger } from './util/log.js';
 
 async function main(argv: string[]) {
+  // Register global error handlers FIRST so nothing during startup can crash
+  // the process unobserved. Strategy: log, do not exit.
+  process.on('uncaughtException', (err) => {
+    log.error({ err }, 'uncaughtException');
+  });
+  process.on('unhandledRejection', (reason) => {
+    log.error({ reason: String(reason) }, 'unhandledRejection');
+  });
+
   const cfg = loadConfig(argv);
 
   // Auto-generate admin token if not configured, persist to .env.
@@ -45,6 +55,18 @@ async function main(argv: string[]) {
     );
   }
 
+  // Initialise the logger (dual-write file + stderr mirror) BEFORE anything
+  // that can throw (validateConfig, storage init) so startup failures are
+  // captured — `log` is a silent stub until initLogger runs.
+  await mkdir(cfg.dataDir, { recursive: true });
+  initLogger({
+    logDir: cfg.logDir,
+    level: cfg.logLevel,
+    name: 'manager',
+    keepDays: cfg.logKeepDays,
+    consoleMirror: cfg.logConsole,
+  });
+
   validateConfig(cfg);
 
   const storage = createStorage(cfg.dataDir);
@@ -55,14 +77,6 @@ async function main(argv: string[]) {
   healthPoller.start();
 
   const app = await createApp(cfg, storage);
-
-  // Process-level error logs (prevent crash, log only).
-  process.on('uncaughtException', (err) => {
-    log.error({ err: err.message, stack: err.stack }, 'uncaughtException');
-  });
-  process.on('unhandledRejection', (reason) => {
-    log.error({ reason: String(reason) }, 'unhandledRejection');
-  });
 
   registerShutdown(app, storage, () => {
     healthPoller.stop();
@@ -102,7 +116,10 @@ async function main(argv: string[]) {
 }
 
 main(process.argv).catch((err) => {
+  // Console fallback in case initLogger itself never ran (e.g. bad config):
+  // log.fatal would write into the silent stub and the operator sees nothing.
   log.fatal({ err }, 'unhandled startup error');
+  console.error('[tired-agent] Fatal startup error:', (err as Error)?.message ?? err);
   process.exit(1);
 });
 
