@@ -41,6 +41,8 @@ export interface ManagerConfig {
   logDir: string;
   /** Retention in days for log files (default 30). */
   logKeepDays: number;
+  /** Total-size cap for all log files in MB (default 10). */
+  logMaxSizeMB: number;
   /** Also pretty-print to stderr (default on — keeps current stderr behavior). */
   logConsole: boolean;
   /** Filesystem path to the built SPA. */
@@ -103,6 +105,9 @@ function parseArgs(argv: string[]): Partial<ManagerConfig> {
       case '--log-keep-days':
         if (next) { out.logKeepDays = parseInt10(next, 30); i++; }
         break;
+      case '--log-max-size-mb':
+        if (next) { out.logMaxSizeMB = parseInt10(next, 10); i++; }
+        break;
       case '--log-console':
         out.logConsole = true;
         break;
@@ -138,6 +143,7 @@ export function loadConfig(argv: string[]): ManagerConfig {
       ? resolve(cli.logDir)
       : resolve(env.CLSSW_MANAGER_LOG_DIR ?? join(dataDir, 'logs')),
     logKeepDays: cli.logKeepDays ?? parseInt10(env.CLSSW_MANAGER_LOG_KEEP_DAYS, 30),
+    logMaxSizeMB: cli.logMaxSizeMB ?? parseInt10(env.CLSSW_MANAGER_LOG_MAX_SIZE_MB, 10),
     logConsole: cli.logConsole ?? env.CLSSW_MANAGER_LOG_CONSOLE !== '0',
   };
 }
@@ -161,6 +167,9 @@ export function validateConfig(cfg: ManagerConfig): void {
   }
   if (cfg.logKeepDays < 1 || cfg.logKeepDays > 3650) {
     throw new Error(`Refusing to start: --log-keep-days must be between 1 and 3650`);
+  }
+  if (cfg.logMaxSizeMB < 1 || cfg.logMaxSizeMB > 102400) {
+    throw new Error(`Refusing to start: --log-max-size-mb must be between 1 and 102400`);
   }
   if (cfg.port < 1 || cfg.port > 65535) {
     throw new Error(`Refusing to start: invalid port ${cfg.port}`);

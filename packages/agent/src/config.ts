@@ -25,6 +25,8 @@ export interface ServerConfig {
   logLevel: string;
   /** Retention in days for log files (default 30). */
   logKeepDays: number;
+  /** Total-size cap for all log files in MB (default 10). */
+  logMaxSizeMB: number;
   /** When true, also pretty-prints logs to stderr (default off — file only). */
   logConsole: boolean;
   /** Encoding used in the SSE `data:` payloads for output chunks. */
@@ -82,6 +84,9 @@ function parseArgs(argv: string[]): Partial<ServerConfig> {
       case '--log-keep-days':
         if (next) { out.logKeepDays = parseInt10(next, 30); i++; }
         break;
+      case '--log-max-size-mb':
+        if (next) { out.logMaxSizeMB = parseInt10(next, 10); i++; }
+        break;
       case '--log-console':
         out.logConsole = true;
         break;
@@ -109,6 +114,7 @@ export function loadConfig(argv: string[]): ServerConfig {
     logDir: cli.logDir ? resolve(cli.logDir) : resolve(env.CLSSW_LOG_DIR ?? join(dataDir, 'logs')),
     logLevel: env.CLSSW_LOG_LEVEL ?? 'info',
     logKeepDays: cli.logKeepDays ?? parseInt10(env.CLSSW_LOG_KEEP_DAYS, 30),
+    logMaxSizeMB: cli.logMaxSizeMB ?? parseInt10(env.CLSSW_LOG_MAX_SIZE_MB, 10),
     logConsole: cli.logConsole ?? (env.CLSSW_LOG_CONSOLE !== undefined ? env.CLSSW_LOG_CONSOLE === '1' : process.stderr.isTTY === true),
     sseFormat: env['CLSSW_SSE_FORMAT'] === 'hex' ? 'hex' : 'base64',
     sseDebugLog: env['CLSSW_DEBUG_SSE'] === '1',

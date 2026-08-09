@@ -151,3 +151,35 @@ test('removeLegacyLogs deletes legacy agent.log and agent.N.log but keeps dated 
   const files = readdirSync(dir).sort();
   assert.deepEqual(files, ['agent-2026-08-08.log', 'manager.log']);
 });
+
+test('cleanupOldLogs enforces a total-size quota, deleting the oldest files first', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tired-agent-logutil-quota-'));
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const d1 = localDateString(new Date(now - 2 * day)); // oldest
+  const d2 = localDateString(new Date(now - 1 * day));
+  const d3 = localDateString(new Date(now)); // newest
+  writeFileSync(join(dir, `agent-${d1}.log`), 'x'.repeat(200));
+  writeFileSync(join(dir, `agent-${d2}.log`), 'x'.repeat(400));
+  writeFileSync(join(dir, `agent-${d3}.log`), 'x'.repeat(300));
+
+  // total 900B > 500B quota → drop d1 (200B) → 700B still over → drop d2 → 300B ok
+  cleanupOldLogs(dir, 'agent', 7, 500);
+
+  assert.deepEqual(readdirSync(dir).sort(), [`agent-${d3}.log`]);
+});
+
+test('cleanupOldLogs removes expired files before applying the quota', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tired-agent-logutil-quota-'));
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const dOld = localDateString(new Date(now - 10 * day)); // expired (keepDays=7)
+  const dNew = localDateString(new Date(now));
+  writeFileSync(join(dir, `agent-${dOld}.log`), 'x'.repeat(1000));
+  writeFileSync(join(dir, `agent-${dNew}.log`), 'x'.repeat(400));
+
+  cleanupOldLogs(dir, 'agent', 7, 10000);
+
+  // date cleanup drops dOld; the remaining 400B fits under the quota.
+  assert.deepEqual(readdirSync(dir).sort(), [`agent-${dNew}.log`]);
+});

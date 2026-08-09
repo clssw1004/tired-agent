@@ -64,6 +64,7 @@ async function main(argv: string[]) {
     level: cfg.logLevel,
     name: 'manager',
     keepDays: cfg.logKeepDays,
+    maxTotalBytes: cfg.logMaxSizeMB * 1024 * 1024,
     consoleMirror: cfg.logConsole,
   });
 
