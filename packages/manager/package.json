@@ -1,6 +1,6 @@
 {
   "name": "@tired-agent/manager",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "tired-agent manager — web portal + agent proxy + SPA host",
   "repository": {
