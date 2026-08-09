@@ -58,6 +58,24 @@ export function isServiceInstalled(): boolean {
   }
 }
 
+/**
+ * True when *this* process was started by the platform supervisor itself
+ * (systemd on Linux, launchd on macOS) rather than by a human in a shell.
+ *
+ * systemd injects INVOCATION_ID into every process it spawns for a unit;
+ * launchd injects LaunchInstanceID. A bare terminal session has neither.
+ *
+ * The delegation hook in cli.ts must NOT fire in this case: the supervisor
+ * is already running us, so `start` should run the daemon directly instead
+ * of shelling back out to `systemctl start` — that would exit immediately
+ * and make the supervisor restart us forever (crash loop).
+ */
+export function isRunningUnderSupervisor(): boolean {
+  if (process.platform === 'linux') return !!process.env['INVOCATION_ID'];
+  if (process.platform === 'darwin') return !!process.env['LaunchInstanceID'];
+  return false;
+}
+
 function uid(): string {
   const u = typeof process.getuid === 'function' ? process.getuid() : undefined;
   return u != null ? String(u) : process.env['UID'] ?? '501';

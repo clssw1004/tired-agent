@@ -17,6 +17,7 @@ import {
   buildProgramArgs,
   buildSystemdUnit,
   detectPlatform,
+  isRunningUnderSupervisor,
   serviceConfigPath,
 } from '../src/install-service.js';
 
@@ -103,5 +104,33 @@ test('serviceConfigPath points at the platform service config', () => {
     assert.equal(p, join(homedir(), 'Library', 'LaunchAgents', 'com.tiredagent.agent.plist'));
   } else {
     assert.equal(p, '');
+  }
+});
+
+// ─── isRunningUnderSupervisor ────────────────────────────────────
+//
+// Guards the start/stop delegation hook: when the OS supervisor (systemd /
+// launchd) launched *this* process it sets INVOCATION_ID / LaunchInstanceID,
+// and `cli.js start` must then run the daemon directly instead of shelling
+// back out to `systemctl start` (which would exit and crash-loop the unit).
+
+test('isRunningUnderSupervisor is false in a bare shell', () => {
+  const had = process.env['INVOCATION_ID'];
+  delete process.env['INVOCATION_ID'];
+  try {
+    assert.equal(isRunningUnderSupervisor(), false);
+  } finally {
+    if (had) process.env['INVOCATION_ID'] = had;
+  }
+});
+
+test('isRunningUnderSupervisor is true when systemd started us', () => {
+  const had = process.env['INVOCATION_ID'];
+  process.env['INVOCATION_ID'] = '782f7cba-a83f-42b8-962c-6229df0a3384';
+  try {
+    assert.equal(isRunningUnderSupervisor(), true);
+  } finally {
+    if (had) process.env['INVOCATION_ID'] = had;
+    else delete process.env['INVOCATION_ID'];
   }
 });
