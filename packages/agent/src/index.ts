@@ -56,6 +56,7 @@ export async function main(cfg: ServerConfig) {
     level: cfg.logLevel,
     name: 'agent',
     keepDays: cfg.logKeepDays,
+    maxTotalBytes: cfg.logMaxSizeMB * 1024 * 1024,
     consoleMirror: cfg.logConsole,
   });
 
@@ -70,6 +71,9 @@ export async function main(cfg: ServerConfig) {
   }
   if (!Number.isFinite(cfg.logKeepDays) || cfg.logKeepDays < 1 || cfg.logKeepDays > 3650) {
     throw new Error('Refusing to start: logKeepDays must be between 1 and 3650');
+  }
+  if (!Number.isFinite(cfg.logMaxSizeMB) || cfg.logMaxSizeMB < 1 || cfg.logMaxSizeMB > 102400) {
+    throw new Error('Refusing to start: logMaxSizeMB must be between 1 and 102400');
   }
 
   // ── Auto-register with Manager if configured ───────────────────
@@ -227,6 +231,7 @@ async function persistEffectiveConfig(cfg: ServerConfig): Promise<void> {
     CLSSW_LOG_LEVEL: cfg.logLevel,
     CLSSW_LOG_DIR: cfg.logDir,
     CLSSW_LOG_KEEP_DAYS: String(cfg.logKeepDays),
+    CLSSW_LOG_MAX_SIZE_MB: String(cfg.logMaxSizeMB),
     CLSSW_SSE_FORMAT: cfg.sseFormat,
     PORT: String(cfg.port),
     HOST: cfg.host,

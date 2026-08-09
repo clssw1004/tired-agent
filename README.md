@@ -95,6 +95,7 @@ CLSSW_MANAGER_TOKEN=your-admin-token npm run dev:manager
 | `CLSSW_MANAGER_LOG_LEVEL` | `info` | Log level |
 | `CLSSW_MANAGER_LOG_DIR` | `{data}/logs` | Log directory (dual-write files) |
 | `CLSSW_MANAGER_LOG_KEEP_DAYS` | `30` | Retention in days for log files |
+| `CLSSW_MANAGER_LOG_MAX_SIZE_MB` | `10` | Total size cap for all log files (MB) |
 | `CORS_ORIGIN` | `*` | CORS policy |
 
 **Important:** The agent registration endpoint (`/v1/manager/agents/register`) is public — it does not require a session token. Anyone who can reach the manager's network can register an agent. Do not expose the manager directly to the public internet without a firewall or VPN.
@@ -151,6 +152,7 @@ tired-agent register <base64>     # One-shot register, then exit
 | `--log-level` | `CLSSW_LOG_LEVEL` | `info` | Log level |
 | `--log-dir` | `CLSSW_LOG_DIR` | `{data}/logs` | Log directory (dual-write files) |
 | `--log-keep-days` | `CLSSW_LOG_KEEP_DAYS` | `30` | Retention in days for log files |
+| `--log-max-size-mb` | `CLSSW_LOG_MAX_SIZE_MB` | `10` | Total size cap for all log files (MB) |
 | `--log-console` | `CLSSW_LOG_CONSOLE` | auto (on in a terminal) | Also print logs to the console; set `0` to force off |
 
 When `--register` is set, the agent automatically binds to `0.0.0.0` so the
@@ -181,8 +183,11 @@ manager: `{data}/logs/`):
 - `<name>-YYYY-MM-DD.jsonl` — the same entries as structured JSON (epoch `time`
   + formatted `timeStr`, `svc`, `version`) for programmatic reading.
 
-A single day's file is split into `-1`, `-2`, … past 256 MB. Files older than
-`--log-keep-days` (default 30) are deleted on startup and hourly.
+A single day's file is split into `-1`, `-2`, … suffixes past the size cap.
+All log files together are kept under `--log-max-size-mb` (default **10 MB**) —
+when the cap is exceeded the oldest files are deleted first, so light days keep
+more history and heavy days are trimmed. Files older than `--log-keep-days`
+(default 30) are deleted too. Cleanup runs on startup and hourly.
 
 Every API request also logs an `HTTP request` line (method, path, status,
 duration, success, session/agent ids); rejected auth produces an `auth: …`

@@ -81,6 +81,7 @@ async function run() {
     .option('--log-level <level>', `Log level (env: CLSSW_LOG_LEVEL, default info)`, process.env['CLSSW_LOG_LEVEL'] ?? 'info')
     .option('--log-dir <path>', `Log directory (env: CLSSW_LOG_DIR, default {dataDir}/logs)`, process.env['CLSSW_LOG_DIR'] ?? '')
     .option('--log-keep-days <n>', 'Retention days for log files (env: CLSSW_LOG_KEEP_DAYS, default 30)', process.env['CLSSW_LOG_KEEP_DAYS'] ?? '')
+    .option('--log-max-size-mb <n>', 'Total log size cap in MB (env: CLSSW_LOG_MAX_SIZE_MB, default 10)', process.env['CLSSW_LOG_MAX_SIZE_MB'] ?? '')
     .option('--log-console', 'Also print logs to the console (env: CLSSW_LOG_CONSOLE=1)', process.env['CLSSW_LOG_CONSOLE'] === '1')
     .option('--sse-format <format>', 'SSE data format: base64 | hex', process.env['CLSSW_SSE_FORMAT'] ?? 'base64')
     .option('--sse-debug', 'Enable SSE hex dump logging', process.env['CLSSW_DEBUG_SSE'] === '1')
@@ -185,6 +186,7 @@ async function run() {
         logDir: opts.logDir || join(opts.dataDir, 'logs'),
         logLevel: opts.logLevel,
         logKeepDays: Number(opts.logKeepDays) > 0 ? Number(opts.logKeepDays) : 30,
+        logMaxSizeMB: Number(opts.logMaxSizeMB) > 0 ? Number(opts.logMaxSizeMB) : 10,
         logConsole: opts.logConsole || (process.env['CLSSW_LOG_CONSOLE'] === undefined && process.stderr.isTTY === true),
         sseFormat: opts.sseFormat === 'hex' ? 'hex' : 'base64',
         sseDebugLog: !!opts.sseDebug,

@@ -144,4 +144,34 @@ describe('logger utilities', () => {
 
     expect(readdirSync(dir).sort()).toEqual(['agent.log', 'manager-2026-08-08.log']);
   });
+
+  it('enforces a total-size quota, deleting the oldest files first', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tired-mgr-logutil-quota-'));
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const d1 = localDateString(new Date(now - 2 * day));
+    const d2 = localDateString(new Date(now - 1 * day));
+    const d3 = localDateString(new Date(now));
+    writeFileSync(join(dir, `manager-${d1}.log`), 'x'.repeat(200));
+    writeFileSync(join(dir, `manager-${d2}.log`), 'x'.repeat(400));
+    writeFileSync(join(dir, `manager-${d3}.log`), 'x'.repeat(300));
+
+    cleanupOldLogs(dir, 'manager', 7, 500);
+
+    expect(readdirSync(dir).sort()).toEqual([`manager-${d3}.log`]);
+  });
+
+  it('removes expired files before applying the quota', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tired-mgr-logutil-quota-'));
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const dOld = localDateString(new Date(now - 10 * day));
+    const dNew = localDateString(new Date(now));
+    writeFileSync(join(dir, `manager-${dOld}.log`), 'x'.repeat(1000));
+    writeFileSync(join(dir, `manager-${dNew}.log`), 'x'.repeat(400));
+
+    cleanupOldLogs(dir, 'manager', 7, 10000);
+
+    expect(readdirSync(dir).sort()).toEqual([`manager-${dNew}.log`]);
+  });
 });

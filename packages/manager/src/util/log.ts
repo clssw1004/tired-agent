@@ -1,9 +1,6 @@
 /**
  * Structured, dual-write logger with day-based rotation.
  *
- * Mirrors the agent package's log module so the two daemons produce the
- * same on-disk layout when read together.
- *
  * Every log entry is written twice:
  *   - `<name>-YYYY-MM-DD.log`   — human-readable (formatted local time,
  *     level, [svc], key context fields first, error stacks appended)
@@ -12,13 +9,12 @@
  * Files roll over by day (filename embeds the date); a single day's file is
  * split into `-1`, `-2`, … suffixes past MAX_FILE_SIZE. Old files older than
  * `keepDays` are cleaned on startup and hourly. `consoleMirror` additionally
- * pretty-prints to stderr (colored on a TTY) — the manager keeps this on so
- * `docker logs` / a dev terminal still shows output.
+ * pretty-prints to stderr (colored on a TTY).
  *
  * Usage:
  *   import { log, initLogger } from './util/log.js';
- *   initLogger({ logDir: '/path/to/logs', level: 'info', name: 'manager' });
- *   log.info({ agentId }, 'agent registered');
+ *   initLogger({ logDir: '/path/to/logs', level: 'info', name: 'agent' });
+ *   log.info({ sessionId }, 'session created');
  *
  * `log` is an ES-module live binding: once {@link initLogger} swaps the
  * instance, every module that imported `log` sees it (a silent stub before
@@ -32,6 +28,7 @@ import {
   closeSync,
   mkdirSync,
   readdirSync,
+  statSync,
   unlinkSync,
   readFileSync,
 } from 'node:fs';
@@ -53,13 +50,18 @@ export interface LoggerConfig {
   svc?: string;
   /** Retention in days (default 30). */
   keepDays?: number;
+  /**
+   * Total-size cap across all this logger's files (bytes). When exceeded,
+   * the oldest files are removed until under the cap. Default 10 MB.
+   */
+  maxTotalBytes?: number;
   /** Also pretty-print to stderr (colored on a TTY). */
   consoleMirror?: boolean;
 }
 
 // ─── Formatting helpers ──────────────────────────────────────────
 
-const MAX_FILE_SIZE = 256 * 1024 * 1024; // 256 MB safety split per day-file
+const DEFAULT_MAX_TOTAL_BYTES = 10 * 1024 * 1024; // 10 MB total cap across all log files
 const RETAIN_INTERVAL_MS = 60 * 60 * 1000; // hourly retention sweep
 const MAX_FIELD_LEN = 200;
 
@@ -243,7 +245,7 @@ export function formatPretty(line: string, color = false): string {
 
 /**
  * A Writable that opens `<name>-YYYY-MM-DD.<ext>` for the current local day
- * and switches files when the date changes (or a day file exceeds MAX_FILE_SIZE).
+ * and switches files when the date changes (or a day file exceeds `maxFileSize`).
  * Writes synchronously so a single line never straddles two files and nothing
  * is lost on crash.
  */
@@ -258,6 +260,7 @@ class DayFileStream extends Writable {
     private name: string,
     private ext: '.log' | '.jsonl',
     private fmt: (line: string) => string,
+    private maxFileSize: number,
   ) {
     super();
   }
@@ -288,7 +291,7 @@ class DayFileStream extends Writable {
       this.ensureOpen();
       const text = (Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)).replace(/\r?\n$/, '');
       const buf = Buffer.from(`${this.fmt(text)}\n`);
-      if (this.size + buf.length > MAX_FILE_SIZE) {
+      if (this.size + buf.length > this.maxFileSize) {
         this.closeFd();
         this.suffix += 1;
         this.size = 0;
@@ -337,11 +340,28 @@ function escapeRegExp(s: string): string {
 }
 
 function datedFileRe(name: string): RegExp {
-  return new RegExp(`^${escapeRegExp(name)}-(\\d{4}-\\d{2}-\\d{2})(?:\\.\\d+)?\\.(?:log|jsonl)$`);
+  return new RegExp(`^${escapeRegExp(name)}-(\\d{4}-\\d{2}-\\d{2})(?:\\.(\\d+))?\\.(?:log|jsonl)$`);
 }
 
-/** Delete `<name>-YYYY-MM-DD*` files whose date is older than `keepDays`. */
-export function cleanupOldLogs(logDir: string, name: string, keepDays: number): void {
+/** Sort key for a dated file: date then split suffix (oldest → newest). */
+function dateSortKey(name: string, f: string): string {
+  const m = f.match(datedFileRe(name));
+  const suffix = m?.[2] ? Number(m[2]) : 0;
+  return `${m?.[1] ?? ''}-${String(suffix).padStart(6, '0')}`;
+}
+
+/**
+ * Delete `<name>-YYYY-MM-DD*` files whose date is older than `keepDays`, then —
+ * if the total size of the remaining files exceeds `maxTotalBytes` — drop the
+ * oldest files until the cap is met. This bounds total disk usage: light days
+ * keep more history, heavy days are trimmed to the quota.
+ */
+export function cleanupOldLogs(
+  logDir: string,
+  name: string,
+  keepDays: number,
+  maxTotalBytes = Infinity,
+): void {
   const cutoff = new Date();
   cutoff.setHours(0, 0, 0, 0);
   cutoff.setDate(cutoff.getDate() - keepDays);
@@ -367,6 +387,37 @@ export function cleanupOldLogs(logDir: string, name: string, keepDays: number): 
       } catch {
         /* ignore */
       }
+    }
+  }
+
+  // ── Total-size quota ───────────────────────────────────────────────────
+  if (!Number.isFinite(maxTotalBytes)) return;
+  const matches = files.filter((f) => re.test(f));
+  if (matches.length === 0) return;
+
+  // Oldest first so we always keep the most recent logs.
+  matches.sort((a, b) => {
+    const ka = dateSortKey(name, a);
+    const kb = dateSortKey(name, b);
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+
+  let total = 0;
+  for (const f of matches) {
+    try {
+      total += statSync(join(logDir, f)).size;
+    } catch {
+      /* ignore */
+    }
+  }
+  for (const f of matches) {
+    if (total <= maxTotalBytes) break;
+    try {
+      const s = statSync(join(logDir, f)).size;
+      unlinkSync(join(logDir, f));
+      total -= s;
+    } catch {
+      /* ignore */
     }
   }
 }
@@ -441,15 +492,20 @@ export function initLogger(cfg: LoggerConfig): void {
 
   if (cfg.logDir) {
     mkdirSync(cfg.logDir, { recursive: true });
-    const jsonl = new DayFileStream(cfg.logDir, name, '.jsonl', (l) => l);
-    const pretty = new DayFileStream(cfg.logDir, name, '.log', (l) => formatPretty(l, false));
+    // Total cap across all files (default 10 MB). Each format is capped at
+    // half the quota so the dual-write pair never exceeds the total by itself.
+    const maxTotalBytes = cfg.maxTotalBytes ?? DEFAULT_MAX_TOTAL_BYTES;
+    const maxFileSize = Math.max(64 * 1024, Math.floor(maxTotalBytes / 2));
+
+    const jsonl = new DayFileStream(cfg.logDir, name, '.jsonl', (l) => l, maxFileSize);
+    const pretty = new DayFileStream(cfg.logDir, name, '.log', (l) => formatPretty(l, false), maxFileSize);
     // A full disk must not crash the daemon — swallow destination errors.
     jsonl.on('error', () => {});
     pretty.on('error', () => {});
     streams.push(jsonl, pretty);
 
     try {
-      cleanupOldLogs(cfg.logDir, name, cfg.keepDays ?? 30);
+      cleanupOldLogs(cfg.logDir, name, cfg.keepDays ?? 30, maxTotalBytes);
     } catch {
       /* best-effort */
     }
@@ -461,7 +517,7 @@ export function initLogger(cfg: LoggerConfig): void {
 
     _retainTimer = setInterval(() => {
       try {
-        cleanupOldLogs(cfg.logDir!, name, cfg.keepDays ?? 30);
+        cleanupOldLogs(cfg.logDir!, name, cfg.keepDays ?? 30, maxTotalBytes);
       } catch {
         /* best-effort */
       }
