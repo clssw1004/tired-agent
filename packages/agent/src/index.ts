@@ -40,7 +40,7 @@ export async function main(cfg: ServerConfig) {
   // the process unobserved. Strategy: log, do not exit — a daemon should stay
   // up through transient faults (disk full, DB lock, subscriber callback errors).
   process.on('uncaughtException', (err) => {
-    log.error({ err: err.message, stack: err.stack }, 'uncaughtException');
+    log.error({ err }, 'uncaughtException');
   });
   process.on('unhandledRejection', (reason) => {
     log.error({ reason: String(reason) }, 'unhandledRejection');
@@ -50,13 +50,26 @@ export async function main(cfg: ServerConfig) {
   // credentials, .env, session metadata). This is idempotent — safe on every start.
   await mkdir(cfg.dataDir, { recursive: true });
 
-  // Initialise the logger from config (file + rotation in daemon mode).
-  initLogger({ logDir: cfg.logDir, level: cfg.logLevel });
+  // Initialise the logger from config (dual-write file + optional console mirror).
+  initLogger({
+    logDir: cfg.logDir,
+    level: cfg.logLevel,
+    name: 'agent',
+    keepDays: cfg.logKeepDays,
+    consoleMirror: cfg.logConsole,
+  });
 
-  // First-pass validation: only fail on structural issues (port range).
+  // First-pass validation: only fail on structural issues (port range, log config).
   // Token length is re-checked after registration / credential load.
   if (cfg.port < 1 || cfg.port > 65535) {
     throw new Error(`Refusing to start: invalid port ${cfg.port}`);
+  }
+  const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+  if (!LOG_LEVELS.includes(cfg.logLevel)) {
+    throw new Error(`Refusing to start: invalid log level "${cfg.logLevel}" (expected one of ${LOG_LEVELS.join(', ')})`);
+  }
+  if (!Number.isFinite(cfg.logKeepDays) || cfg.logKeepDays < 1 || cfg.logKeepDays > 3650) {
+    throw new Error('Refusing to start: logKeepDays must be between 1 and 3650');
   }
 
   // ── Auto-register with Manager if configured ───────────────────
@@ -212,6 +225,8 @@ async function persistEffectiveConfig(cfg: ServerConfig): Promise<void> {
     CLSSW_AGENT_NAME: cfg.name,
     CLSSW_DATA: cfg.dataDir,
     CLSSW_LOG_LEVEL: cfg.logLevel,
+    CLSSW_LOG_DIR: cfg.logDir,
+    CLSSW_LOG_KEEP_DAYS: String(cfg.logKeepDays),
     CLSSW_SSE_FORMAT: cfg.sseFormat,
     PORT: String(cfg.port),
     HOST: cfg.host,

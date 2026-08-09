@@ -40,6 +40,11 @@ function buildAgentUrl(base: string, path: string, token: string): string {
   return `${clean}${path}${sep}access_token=${encodeURIComponent(token)}`;
 }
 
+/** Redact the agent token from a URL before it reaches the logs. */
+function sanitizeUrl(u: string): string {
+  return u.replace(/([?&])access_token=[^&]*/g, '$1access_token=***');
+}
+
 /**
  * Generic JSON proxy: forwards the request body verbatim to the agent,
  * mirrors the status + body back to the browser. Used for the non-stream
@@ -74,7 +79,7 @@ async function proxyJson(
   try {
     agentRes = await fetch(url, init);
   } catch (err) {
-    log.error({ err, aid, upstream: url }, 'proxy: upstream fetch failed');
+    log.error({ err, aid, upstream: sanitizeUrl(url) }, 'proxy: upstream fetch failed');
     return reply.code(502).send({
       error: { code: 'upstream_unreachable', message: (err as Error).message },
     });
@@ -288,6 +293,52 @@ export function registerProxyRoutes(app: FastifyInstance, storage: Storage): voi
 
       // Tell Fastify we handled the response ourselves.
       return reply;
+    },
+  );
+
+  // ── Agent log viewer proxy ────────────────────────────────────────────
+  // GET /agents/:aid/logs → forwards to the agent's /api/v1/logs with the
+  // agent token in the Authorization header (never in the URL), so it can't
+  // leak into request logs or the browser.
+  app.get<{ Params: { aid: string }; Querystring: Record<string, string> }>(
+    '/agents/:aid/logs',
+    async (req, reply) => {
+      const { aid } = req.params;
+      const agent = storage.getAgent(aid);
+      if (!agent) {
+        return reply.code(404).send({
+          error: { code: 'not_found', message: 'agent not found' },
+        });
+      }
+
+      // Forward the viewer's filter params but never credentials.
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(req.query ?? {})) {
+        if (k === 'access_token' || k === 'token') continue;
+        params.set(k, String(v));
+      }
+      const url = `${agent.baseUrl.replace(/\/+$/, '')}/api/v1/logs${params.size > 0 ? `?${params.toString()}` : ''}`;
+
+      let res: Response;
+      try {
+        res = await fetch(url, {
+          headers: { Authorization: `Bearer ${agent.token}`, Accept: 'application/json' },
+        });
+      } catch (err) {
+        log.error({ err, aid, upstream: sanitizeUrl(url) }, 'proxy: agent logs fetch failed');
+        return reply.code(502).send({
+          error: { code: 'upstream_unreachable', message: (err as Error).message },
+        });
+      }
+
+      const text = await res.text();
+      reply.code(res.status);
+      reply.header('Content-Type', res.headers.get('content-type') ?? 'application/json');
+      try {
+        return reply.send(JSON.parse(text));
+      } catch {
+        return reply.send(text);
+      }
     },
   );
 

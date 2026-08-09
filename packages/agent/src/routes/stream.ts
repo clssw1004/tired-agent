@@ -115,7 +115,10 @@ export function registerStreamRoute(
           if (reply.raw.writableEnded) { clearInterval(heartbeatTimer); return; }
           try {
             reply.raw.write(`event: heartbeat\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
-          } catch { clearInterval(heartbeatTimer); }
+          } catch (err) {
+            log.warn({ err, sessionId: id }, 'SSE heartbeat write failed');
+            clearInterval(heartbeatTimer);
+          }
         }, HEARTBEAT_INTERVAL_MS);
 
         // ── Subscribe to live events ────────────────────────────────────────
@@ -146,8 +149,6 @@ export function registerStreamRoute(
           clearInterval(heartbeatTimer);
           log.debug({ sessionId: id }, 'SSE client disconnected');
         });
-
-        log.debug({ sessionId: id, fromOffset }, 'SSE client connected');
       } catch (err) {
         log.error({ err, sessionId: id }, 'SSE stream handler error');
         try { if (!reply.raw.writableEnded) reply.raw.end(); } catch { /* ignore */ }

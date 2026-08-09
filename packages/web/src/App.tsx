@@ -7,6 +7,7 @@ import { SessionListPage } from './pages/SessionListPage';
 import { SessionCreatePage } from './pages/SessionCreatePage';
 import { TerminalPage } from './pages/TerminalPage';
 import { OnboardingPage } from './pages/OnboardingPage';
+import { LogsPage } from './pages/LogsPage';
 import { useAuth } from './store/AuthContext';
 import { NavProvider, useNav } from './store/NavContext';
 import { ToastProvider } from './components/Toast';
@@ -43,6 +44,9 @@ function AppNav() {
       <NavLink to="/onboarding" className={({ isActive }) => (isActive ? 'app-nav-link active' : 'app-nav-link')}>
         Onboarding
       </NavLink>
+      <NavLink to="/logs" className={({ isActive }) => (isActive ? 'app-nav-link active' : 'app-nav-link')}>
+        Logs
+      </NavLink>
       <div className="app-nav-spacer" />
       {auth.managerBaseUrl && (
         <div className="app-nav-meta">{auth.managerBaseUrl}</div>
@@ -70,6 +74,7 @@ export default function App() {
         <Route path="/servers/:id/sessions/new" element={<ProtectedRoute><SessionCreatePage /></ProtectedRoute>} />
         <Route path="/servers/:id/sessions/:sid" element={<ProtectedRoute><TerminalPage /></ProtectedRoute>} />
         <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
+        <Route path="/logs" element={<ProtectedRoute><LogsPage /></ProtectedRoute>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </div>

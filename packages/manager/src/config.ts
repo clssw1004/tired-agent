@@ -8,7 +8,7 @@
  * via /v1/manager/auth/login and then CRUD the agent registry.
  */
 
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Anchor default paths to the manager package root (not CWD) so the
@@ -35,6 +35,14 @@ export interface ManagerConfig {
   token: string;
   /** Directory where the manager's SQLite DB lives. */
   dataDir: string;
+  /** Log level (default: info). */
+  logLevel: string;
+  /** Directory for the dual-write log files (default {dataDir}/logs). */
+  logDir: string;
+  /** Retention in days for log files (default 30). */
+  logKeepDays: number;
+  /** Also pretty-print to stderr (default on — keeps current stderr behavior). */
+  logConsole: boolean;
   /** Filesystem path to the built SPA. */
   webDistPath: string;
   /** CORS origin value for the Fastify cors plugin. */
@@ -86,6 +94,21 @@ function parseArgs(argv: string[]): Partial<ManagerConfig> {
       case '--refresh-ttl-ms':
         if (next) { out.refreshTtlMs = parseInt10(next, DEFAULT_REFRESH_TTL_MS); i++; }
         break;
+      case '--log-level':
+        if (next) { out.logLevel = next; i++; }
+        break;
+      case '--log-dir':
+        if (next) { out.logDir = resolve(next); i++; }
+        break;
+      case '--log-keep-days':
+        if (next) { out.logKeepDays = parseInt10(next, 30); i++; }
+        break;
+      case '--log-console':
+        out.logConsole = true;
+        break;
+      case '--no-log-console':
+        out.logConsole = false;
+        break;
     }
   }
   return out;
@@ -94,12 +117,13 @@ function parseArgs(argv: string[]): Partial<ManagerConfig> {
 export function loadConfig(argv: string[]): ManagerConfig {
   const cli = parseArgs(argv);
   const env = process.env;
+  const dataDir = cli.dataDir ?? resolve(env.CLSSW_MANAGER_DATA ?? './data');
 
   return {
     port: cli.port ?? parseInt10(env.CLSSW_MANAGER_PORT, 8443),
     host: cli.host ?? env.CLSSW_MANAGER_HOST ?? '127.0.0.1',
     token: cli.token ?? env.CLSSW_MANAGER_TOKEN ?? '',
-    dataDir: cli.dataDir ?? resolve(env.CLSSW_MANAGER_DATA ?? './data'),
+    dataDir,
     webDistPath:
       cli.webDistPath ?? resolve(env.CLSSW_MANAGER_WEB_DIST ?? resolve(PACKAGE_ROOT, '../web/dist')),
     corsOrigin: cli.corsOrigin ?? env.CORS_ORIGIN ?? '*',
@@ -109,6 +133,12 @@ export function loadConfig(argv: string[]): ManagerConfig {
     refreshTtlMs:
       cli.refreshTtlMs ??
       parseInt10(env.CLSSW_MANAGER_REFRESH_TTL_MS, DEFAULT_REFRESH_TTL_MS),
+    logLevel: cli.logLevel ?? env.CLSSW_MANAGER_LOG_LEVEL ?? 'info',
+    logDir: cli.logDir
+      ? resolve(cli.logDir)
+      : resolve(env.CLSSW_MANAGER_LOG_DIR ?? join(dataDir, 'logs')),
+    logKeepDays: cli.logKeepDays ?? parseInt10(env.CLSSW_MANAGER_LOG_KEEP_DAYS, 30),
+    logConsole: cli.logConsole ?? env.CLSSW_MANAGER_LOG_CONSOLE !== '0',
   };
 }
 
@@ -122,6 +152,15 @@ export function validateConfig(cfg: ManagerConfig): void {
       'Refusing to start: --token (or CLSSW_MANAGER_TOKEN) must be at least 8 chars. ' +
         'Generate one with `openssl rand -hex 16`.',
     );
+  }
+  const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+  if (!LOG_LEVELS.includes(cfg.logLevel)) {
+    throw new Error(
+      `Refusing to start: invalid --log-level "${cfg.logLevel}" (expected one of ${LOG_LEVELS.join(', ')})`,
+    );
+  }
+  if (cfg.logKeepDays < 1 || cfg.logKeepDays > 3650) {
+    throw new Error(`Refusing to start: --log-keep-days must be between 1 and 3650`);
   }
   if (cfg.port < 1 || cfg.port > 65535) {
     throw new Error(`Refusing to start: invalid port ${cfg.port}`);

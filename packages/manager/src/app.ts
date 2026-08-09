@@ -12,9 +12,11 @@ import type { ManagerConfig } from './config.js';
 import type { Storage } from './storage.js';
 import { API_PREFIX } from '@tired-agent/protocol';
 import { registerAuth } from './auth.js';
+import { registerRequestLogging } from './util/http-log.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerAgentRoutes } from './routes/agents.js';
 import { registerProxyRoutes } from './routes/proxy.js';
+import { registerManagerLogsRoutes } from './routes/logs.js';
 import { registerWebRoutes } from './web.js';
 import { log } from './util/log.js';
 
@@ -42,6 +44,8 @@ export async function createApp(
   // ── Auth ───────────────────────────────────────────────────────────────
   // Auth must be registered before any protected route, including
   // /api/v1/manager/auth/me (which is itself authenticated and just returns OK).
+  // Request logging is registered first so 401s are timed + logged too.
+  registerRequestLogging(app, { agentParam: 'aid', skipPrefixes: ['/assets/'] });
   registerAuth(app, storage);
 
   // ── API Routes (all under API_PREFIX) ──────────────────────────────────
@@ -49,6 +53,7 @@ export async function createApp(
     registerAuthRoutes(scoped, storage, cfg);
     registerAgentRoutes(scoped, storage);
     registerProxyRoutes(scoped, storage);
+    registerManagerLogsRoutes(scoped, cfg);
   }, { prefix: API_PREFIX });
 
   // ── SPA host (must come last so it can install a catch-all 404) ─────────

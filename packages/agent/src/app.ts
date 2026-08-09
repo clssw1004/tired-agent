@@ -10,8 +10,10 @@ import type { SessionManager } from './session/manager.js';
 import type { DirectoryService, DirectoryStore } from './directory/types.js';
 import { API_PREFIX } from '@tired-agent/protocol';
 import { registerAuth } from './auth.js';
+import { registerRequestLogging } from './util/http-log.js';
 import { registerSessionsRoutes } from './routes/sessions.js';
 import { registerStreamRoute } from './routes/stream.js';
+import { registerLogsRoutes } from './routes/logs.js';
 import { registerDirectoryRoutes } from './routes/directories.js';
 import { registerClaudeProjectsRoutes } from './routes/claude-projects.js';
 import { log, initLogger } from './util/log.js';
@@ -39,12 +41,15 @@ export async function createApp(
     trustProxy: true,
   });
 
+  // Request logging must be registered before auth so 401s are timed + logged.
+  registerRequestLogging(app, { sessionParam: 'id' });
   registerAuth(app, cfg.token);
 
   // ── API Routes (all under API_PREFIX) ────────────────────────────────
   app.register(async (scoped) => {
     registerSessionsRoutes(scoped, manager, storage, cfg);
     registerStreamRoute(scoped, manager, storage, cfg);
+    registerLogsRoutes(scoped, cfg);
     registerDirectoryRoutes(scoped, directoryService, directoryStore);
     registerClaudeProjectsRoutes(scoped, directoryService);
   }, { prefix: API_PREFIX });

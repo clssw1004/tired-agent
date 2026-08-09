@@ -383,7 +383,8 @@ export function createStorage(dataDir: string): Storage {
 
   function updateAgentStatus(id: string, status: string): void {
     db().prepare('UPDATE manager_agents SET status = ? WHERE id = ?').run(status, id);
-    log.info({ agentId: id, status }, 'storage: agent status updated');
+    // Debug level: health-poller logs the richer online/offline transition.
+    log.debug({ agentId: id, status }, 'storage: agent status updated');
   }
 
   function updateAgentPlatform(id: string, os: string, arch: string, release: string): void {

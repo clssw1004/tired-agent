@@ -92,6 +92,9 @@ CLSSW_MANAGER_TOKEN=your-admin-token npm run dev:manager
 | `CLSSW_MANAGER_HOST` | `127.0.0.1` | Bind address |
 | `CLSSW_MANAGER_PORT` | `8443` | Listen port |
 | `CLSSW_MANAGER_DATA` | `./data` | SQLite database directory |
+| `CLSSW_MANAGER_LOG_LEVEL` | `info` | Log level |
+| `CLSSW_MANAGER_LOG_DIR` | `{data}/logs` | Log directory (dual-write files) |
+| `CLSSW_MANAGER_LOG_KEEP_DAYS` | `30` | Retention in days for log files |
 | `CORS_ORIGIN` | `*` | CORS policy |
 
 **Important:** The agent registration endpoint (`/v1/manager/agents/register`) is public — it does not require a session token. Anyone who can reach the manager's network can register an agent. Do not expose the manager directly to the public internet without a firewall or VPN.
@@ -146,6 +149,9 @@ tired-agent register <base64>     # One-shot register, then exit
 | `--register` | `CLSSW_REGISTER` | — | Base64 registration string |
 | `-d, --data-dir` | `CLSSW_DATA` | `~/.tiredagent` | Data directory |
 | `--log-level` | `CLSSW_LOG_LEVEL` | `info` | Log level |
+| `--log-dir` | `CLSSW_LOG_DIR` | `{data}/logs` | Log directory (dual-write files) |
+| `--log-keep-days` | `CLSSW_LOG_KEEP_DAYS` | `30` | Retention in days for log files |
+| `--log-console` | `CLSSW_LOG_CONSOLE` | auto (on in a terminal) | Also print logs to the console; set `0` to force off |
 
 When `--register` is set, the agent automatically binds to `0.0.0.0` so the
 manager can reach it. Its LAN IP is auto-detected for registration.
@@ -161,6 +167,44 @@ restarts on crash. Templates and install scripts live in
 
 Do not pass `--daemon` under a service manager — it owns the process lifecycle
 and the agent must stay in the foreground.
+
+---
+
+## Logging
+
+Both daemons write **dual-format, day-rotated** logs (agent: `~/.tiredagent/logs/`,
+manager: `{data}/logs/`):
+
+- `<name>-YYYY-MM-DD.log` — human-readable lines with formatted local time,
+  level, `[svc]`, key context fields (`sessionId`, `cmd`, `pid`, `durationMs`,
+  …) first, and error stacks appended. Readable with `tail` / any editor.
+- `<name>-YYYY-MM-DD.jsonl` — the same entries as structured JSON (epoch `time`
+  + formatted `timeStr`, `svc`, `version`) for programmatic reading.
+
+A single day's file is split into `-1`, `-2`, … past 256 MB. Files older than
+`--log-keep-days` (default 30) are deleted on startup and hourly.
+
+Every API request also logs an `HTTP request` line (method, path, status,
+duration, success, session/agent ids); rejected auth produces an `auth: …`
+warning. Sensitive values (tokens, passwords, `access_token=` in URLs) are
+masked in the human-readable `.log`, the request-log lines, and the console
+mirror.
+
+### Log viewer
+
+The web SPA has a **Logs** page (nav → Logs) to browse manager + agent logs with
+level/date/keyword filters and auto-refresh. The underlying REST API:
+
+| Endpoint | Auth | Reads |
+|----------|------|-------|
+| `GET /api/v1/logs` | agent token | an agent's own logs |
+| `GET /api/v1/manager/logs` | session token | the manager's own logs |
+| `GET /api/v1/agents/:aid/logs` | session token | a specific agent's logs (proxied server-side) |
+
+Query params (all optional): `date=YYYY-MM-DD`, `level=trace|debug|info|warn|error|fatal`,
+`q=<substring>`, `since=<epoch-ms>`, `limit`, `offset`. Responses are
+`{ entries: [{ time, levelLabel, timeStr, msg, svc, sessionId?, … }], nextOffset, truncated? }`
+with entries newest-first. Mobile clients can consume the same endpoints.
 
 ---
 

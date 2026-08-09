@@ -28,6 +28,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { SessionRecord } from './types.js';
 import type { SessionStatus } from '@tired-agent/protocol';
+import { log } from '../util/log.js';
 
 // ─── Interface ────────────────────────────────────────────────────────────────
 
@@ -144,6 +145,7 @@ export function createFileStorage(dataDir: string): Storage {
         }
       }
     }
+    if (removed) log.info({ sessionId: id }, 'storage: session deleted');
     return removed;
   }
 
@@ -156,6 +158,7 @@ export function createFileStorage(dataDir: string): Storage {
         if (deleteSession(rec.id)) count++;
       }
     }
+    if (count > 0) log.info({ olderThanMs, removed: count }, 'storage: pruned old sessions');
     return count;
   }
 

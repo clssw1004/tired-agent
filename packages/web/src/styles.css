@@ -2770,3 +2770,78 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 }
 .output-truncated-banner .banner-dismiss:hover,
 .output-truncated-banner .banner-dismiss:active { opacity: 1; }
+
+/* ── Log viewer (LogsPage) ─────────────────────────────────────────── */
+.log-filterbar { flex-wrap: wrap; }
+.log-search { flex: 1 1 180px; min-width: 140px; }
+
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.log-entry {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.log-entry:hover { background: var(--bg-elev); }
+
+.log-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.log-summary::-webkit-details-marker { display: none; }
+
+.log-badge { flex: 0 0 auto; min-width: 52px; justify-content: center; }
+
+.log-time {
+  flex: 0 0 auto;
+  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.log-tag {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+}
+
+.log-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.log-context {
+  padding: 8px 12px;
+  border-top: 1px dashed var(--border);
+  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 320px;
+  overflow: auto;
+}
+.log-context-row { display: flex; gap: 8px; align-items: baseline; }
+.log-context-key { flex: 0 0 120px; color: var(--text-dim); word-break: break-all; }
+.log-context-val { flex: 1 1 auto; color: var(--text); word-break: break-all; white-space: pre-wrap; }
