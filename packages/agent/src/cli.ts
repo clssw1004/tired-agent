@@ -35,6 +35,7 @@ import {
 import {
   delegateServiceCommand,
   installService,
+  isRunningUnderSupervisor,
   isServiceInstalled,
   printServiceStatus,
   uninstallService,
@@ -88,7 +89,12 @@ async function run() {
     .option('-D, --daemon', 'Run in background (detach from terminal)')
     .action(async (opts) => {
       // ── Managed-service mode: delegate to the platform supervisor ──
-      if (isServiceInstalled()) {
+      // Skip delegation when *this* process was launched by the supervisor
+      // itself (systemd/launchd set INVOCATION_ID / LaunchInstanceID). If we
+      // delegated there, start would exit right after `systemctl start`, and
+      // the supervisor's Restart=always would relaunch us into the same exit
+      // forever — a crash loop. In that case run the daemon directly.
+      if (isServiceInstalled() && !isRunningUnderSupervisor()) {
         console.log('tired-agent is installed as a system service — delegating to the service manager.');
         process.exit(delegateServiceCommand('start'));
         return;
