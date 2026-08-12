@@ -61,35 +61,35 @@ describe('encodeClaudeProjectPath', () => {
     it('encodes a typical home path', () => {
       assert.equal(
         encodeClaudeProjectPath('/home/dev/my-project', 'darwin'),
-        'home-dev-my-project',
+        '-home-dev-my-project',
       );
     });
 
-    it('strips the leading slash', () => {
+    it('turns the leading slash into a leading dash', () => {
       assert.equal(
         encodeClaudeProjectPath('/usr/local/bin', 'linux'),
-        'usr-local-bin',
+        '-usr-local-bin',
       );
     });
 
     it('handles root path', () => {
       assert.equal(
         encodeClaudeProjectPath('/', 'linux'),
-        '',
+        '-',
       );
     });
 
     it('handles single-level path', () => {
       assert.equal(
         encodeClaudeProjectPath('/tmp', 'darwin'),
-        'tmp',
+        '-tmp',
       );
     });
 
     it('handles path with spaces', () => {
       assert.equal(
         encodeClaudeProjectPath('/home/user/My Project', 'linux'),
-        'home-user-My Project',
+        '-home-user-My Project',
       );
     });
   });
@@ -110,7 +110,7 @@ describe('decodeClaudeProjectPath (best-effort)', () => {
 
   it('decodes a typical POSIX encoding', () => {
     assert.equal(
-      decodeClaudeProjectPath('home-dev-myproject', 'darwin'),
+      decodeClaudeProjectPath('-home-dev-myproject', 'darwin'),
       '/home/dev/myproject',
     );
   });
