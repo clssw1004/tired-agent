@@ -14,9 +14,9 @@
  *
  *   **POSIX (Linux, macOS):**
  *   ```
- *   "/home/dev/my-project" → "home-dev-my-project"
+ *   "/home/dev/my-project" → "-home-dev-my-project"
  *   ```
- *   The leading `/` is stripped, then every `/` becomes `-`.
+ *   Every `/` — including the leading one — becomes `-`.
  *
  * ## Limitation
  *
@@ -53,8 +53,10 @@ export function encodeClaudeProjectPath(
     //   "C:\\wspec\\tired_agent_app" → "C--wspec-tired-agent-app"
     encoded = path.replace(/[:\\_]/g, '-');
   } else {
-    // Strip leading /, replace remaining / with -
-    encoded = path.replace(/^\//, '').replace(/\//g, '-');
+    // POSIX: every `/` — including the leading one — becomes `-`.
+    // Claude Code names the project dir with a leading `-`:
+    //   "/home/dev/my-project" → "-home-dev-my-project"
+    encoded = path.replace(/\//g, '-');
   }
 
   return encoded;
@@ -83,7 +85,8 @@ export function decodeClaudeProjectPath(
     // system name is the only way to recover the original.)
     return encoded.replace(/^([A-Za-z])-/, '$1:').replace(/-/g, '_');
   } else {
-    // Restore from - to /
-    return '/' + encoded.replace(/-/g, '/');
+    // Restore a leading `-` back to `/`, then the remaining `-` to `/`.
+    //   "-home-dev-my-project" → "/home/dev/my-project"
+    return '/' + encoded.replace(/^-/, '').replace(/-/g, '/');
   }
 }
